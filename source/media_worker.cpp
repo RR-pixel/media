@@ -13,6 +13,8 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#include <stdlib.h>
+#include <sys/stat.h>
 #include <sys/mman.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -256,10 +258,43 @@ static gboolean Bus(GstBus *, GstMessage *message, gpointer data) {
   return G_SOURCE_CONTINUE;
 }
 
+static bool IsRegularFileInside(const char *path, const char *root) {
+  // Resolve both paths so symlinks cannot escape the permitted Music folder.
+  char *resolved_path = realpath(path, nullptr);
+  if (!resolved_path) return false;
+  char *resolved_root = realpath(root, nullptr);
+  if (!resolved_root) {
+    free(resolved_path);
+    return false;
+  }
+
+  const size_t root_length = strlen(resolved_root);
+  bool inside = strncmp(resolved_path, resolved_root, root_length) == 0 &&
+                resolved_path[root_length] == '/';
+  struct stat info{};
+  if (inside)
+    inside = stat(resolved_path, &info) == 0 && S_ISREG(info.st_mode);
+
+  free(resolved_path);
+  free(resolved_root);
+  return inside;
+}
+
 static bool SafePath(const char *path) {
-  if (!path || strlen(path) < 9 || strlen(path) >= 500 ||
-      strncmp(path, "/sdcard/", 8)) return false;
-  return !strstr(path, "/../") && strcmp(path + strlen(path) - 3, "/..") != 0;
+  if (!path || strlen(path) < 9 || strlen(path) >= 500) return false;
+
+  // Keep the existing internal-storage behavior unchanged.
+  if (!strncmp(path, "/sdcard/", 8))
+    return !strstr(path, "/../") &&
+           strcmp(path + strlen(path) - 3, "/..") != 0;
+
+  // On AERA recovery, expose only files inside the SD card's Music folder.
+  constexpr char kSdMusicRoot[] = "/sdcard1/Music";
+  constexpr char kSdMusicPrefix[] = "/sdcard1/Music/";
+  if (!strncmp(path, kSdMusicPrefix, sizeof(kSdMusicPrefix) - 1))
+    return IsRegularFileInside(path, kSdMusicRoot);
+
+  return false;
 }
 
 static gboolean Input(gint, GIOCondition condition, gpointer data) {

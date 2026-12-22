@@ -299,19 +299,7 @@ static bool SafePath(const char *path) {
   return false;
 }
 
-  // Keep the existing internal-storage behavior unchanged.
-  if (!strncmp(path, "/sdcard/", 8))
-    return !strstr(path, "/../") &&
-           strcmp(path + strlen(path) - 3, "/..") != 0;
 
-  // On AERA recovery, expose only files inside the SD card's Music folder.
-  constexpr char kSdMusicRoot[] = "/sdcard1/Music";
-  constexpr char kSdMusicPrefix[] = "/sdcard1/Music/";
-  if (!strncmp(path, kSdMusicPrefix, sizeof(kSdMusicPrefix) - 1))
-    return IsRegularFileInside(path, kSdMusicRoot);
-
-  return false;
-}
 
 static gboolean Input(gint, GIOCondition condition, gpointer data) {
   auto *player = static_cast<Player *>(data);

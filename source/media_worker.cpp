@@ -259,7 +259,7 @@ static gboolean Bus(GstBus *, GstMessage *message, gpointer data) {
 }
 
 static bool IsRegularFileInside(const char *path, const char *root) {
-  // Resolve both paths so symlinks cannot escape the permitted Music folder.
+  // Resolve both paths so symlinks cannot escape the permitted directory.
   char *resolved_path = realpath(path, nullptr);
   if (!resolved_path) return false;
   char *resolved_root = realpath(root, nullptr);
@@ -282,6 +282,22 @@ static bool IsRegularFileInside(const char *path, const char *root) {
 
 static bool SafePath(const char *path) {
   if (!path || strlen(path) < 9 || strlen(path) >= 500) return false;
+
+  // Preserve the existing internal-storage access policy.
+  if (!strncmp(path, "/sdcard/", 8))
+    return !strstr(path, "/../") &&
+           strcmp(path + strlen(path) - 3, "/..") != 0;
+
+  // SD-card access is limited to the same five library folders scanned by
+  // AERA Media on internal storage.
+  if (strncmp(path, "/sdcard1/", 9)) return false;
+  static constexpr const char *kSdRoots[] = {
+      "/sdcard1/Music", "/sdcard1/Movies", "/sdcard1/Download",
+      "/sdcard1/DCIM", "/sdcard1/AERA"};
+  for (const char *root : kSdRoots)
+    if (IsRegularFileInside(path, root)) return true;
+  return false;
+}
 
   // Keep the existing internal-storage behavior unchanged.
   if (!strncmp(path, "/sdcard/", 8))
